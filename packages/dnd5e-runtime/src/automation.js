@@ -899,16 +899,127 @@ function nativeSummonSourceCombatant(sourceToken) {
   return { combat, combatant: matches[0], initiative: Number(matches[0].initiative) };
 }
 
-function nativeSummonUniqueActiveOwner(actor) {
-  const owners = Array.from(game.users ?? []).filter(user => {
-    if (!user?.active || user.isGM) return false;
-    try {
-      return actor.testUserPermission?.(user, "OWNER", { exact: true }) === true;
-    } catch (_error) {
-      return Number(actor?._source?.ownership?.[user.id] ?? 0) === 3;
+// Campaign membership is the live roster, not presence and not the boot-time
+// game.users snapshot: the players store merges the REST membership cache, then
+// the host identity roster, then the Foundry user list. The owner resolution
+// only reads the result, so an offline or post-boot player is still current.
+function nativeSummonCampaignMembers() {
+  const members = new Map();
+  const push = list => {
+    for (const user of Array.isArray(list) ? list : []) {
+      const id = String(user?.id ?? "").trim();
+      if (!id || members.has(id)) continue;
+      members.set(id, {id, isGM: user?.isGM === true});
     }
-  });
-  return owners.length === 1 ? owners[0].id : null;
+  };
+  let storeList = null;
+  try {
+    storeList = globalThis.__MT_PLAYERS__?.members?.();
+  } catch (_error) {
+    storeList = null;
+  }
+  if (Array.isArray(storeList) && storeList.length) push(storeList);
+  if (!members.size) push(globalThis.__MT_BRIDGE_STATE__?.identity?.users);
+  if (!members.size) {
+    try {
+      push([...(game.users ?? [])]);
+    } catch (_error) {
+      // Do not guess a non-iterable collection shape.
+    }
+  }
+  return members;
+}
+
+function nativeSummonOwnershipOwners(document) {
+  const ownership = document?._source?.ownership ?? document?.ownership ?? null;
+  if (!ownership || typeof ownership !== "object" || Array.isArray(ownership)) return [];
+  return Object.entries(ownership)
+    .filter(([userId, level]) => userId !== "default" && Number(level) === 3)
+    .map(([userId]) => String(userId).trim())
+    .filter(Boolean);
+}
+
+function nativeSummonTokenDocumentOf(actor) {
+  const token = actor?.token ?? null;
+  if (!token) return null;
+  return token.document ?? token;
+}
+
+function nativeSummonActorOwnerSource(actor) {
+  const token = nativeSummonTokenDocumentOf(actor);
+  const synthetic = actor?.isToken === true
+    || Boolean(token && actor?.baseActor)
+    || token?.actorLink === false;
+  if (synthetic) {
+    const delta = token?._source?.delta ?? token?.delta ?? null;
+    const deltaOwnership = delta && typeof delta === "object" && !Array.isArray(delta)
+      ? delta.ownership
+      : undefined;
+    if (
+      deltaOwnership
+      && typeof deltaOwnership === "object"
+      && !Array.isArray(deltaOwnership)
+      && Object.keys(deltaOwnership).length > 0
+    ) {
+      return {
+        source: "delta-ownership",
+        ownerIds: nativeSummonOwnershipOwners({ownership: deltaOwnership}),
+      };
+    }
+    const ownershipOwners = nativeSummonOwnershipOwners(actor);
+    if (ownershipOwners.length) {
+      return {source: "actor-ownership", ownerIds: ownershipOwners};
+    }
+    const tokenFlag = String(token?.flags?.mtcompat?.ownerId ?? "").trim();
+    if (tokenFlag) return {source: "token-flag", ownerIds: [tokenFlag]};
+    return {source: "delta-ownership", ownerIds: []};
+  }
+  const explicit = String(actor?.flags?.mtcompat?.ownerId ?? "").trim();
+  if (explicit) return {source: "actor-owner-flag", ownerIds: [explicit]};
+  const ownershipOwners = nativeSummonOwnershipOwners(actor);
+  if (ownershipOwners.length) {
+    return {source: "actor-ownership", ownerIds: ownershipOwners};
+  }
+  const tokenFlag = String(token?.flags?.mtcompat?.ownerId ?? "").trim();
+  if (tokenFlag) return {source: "token-flag", ownerIds: [tokenFlag]};
+  return {source: "none", ownerIds: []};
+}
+
+function nativeSummonResolveOwner(actor) {
+  const members = nativeSummonCampaignMembers();
+  const source = nativeSummonActorOwnerSource(actor);
+  const ownerIds = [...new Set(source.ownerIds)];
+  const legal = ownerIds.filter(id => members.has(id) && members.get(id).isGM !== true);
+  const gmOnly = ownerIds.filter(id => members.get(id)?.isGM === true);
+  let status;
+  let reason;
+  if (legal.length === 1) {
+    status = "assigned";
+    reason = "exactly one current owner is a non-GM campaign member";
+  } else if (legal.length > 1) {
+    status = "multiple-current-owners";
+    reason = "multiple current owners resolve to non-GM campaign members";
+  } else if (ownerIds.length === 0) {
+    status = "owner-missing";
+    reason = "the casting Actor has no current owner";
+  } else if (gmOnly.length === ownerIds.length) {
+    status = "owner-is-gm";
+    reason = "the casting Actor is owned only by a GM";
+  } else if (members.size === 0) {
+    status = "campaign-members-unavailable";
+    reason = "the current campaign roster is unavailable";
+  } else {
+    status = "owner-not-campaign-member";
+    reason = "the casting Actor owner is not a current non-GM campaign member";
+  }
+  return {
+    ownerUserId: legal.length === 1 ? legal[0] : null,
+    ownerUserIds: legal,
+    status,
+    reason,
+    source: source.source,
+    ownerIds,
+  };
 }
 
 function nativeSummonProvenance(token) {
@@ -1059,6 +1170,14 @@ function prepareNativeSummonUse(activity, usageConfig = {}) {
   if (!activityUuid || !activity?.item?.uuid || !activity?.actor?.uuid) {
     throw new Error("native summon source Activity graph lacks stable UUIDs");
   }
+  const ownerResolution = nativeSummonResolveOwner(activity.actor);
+  if (!ownerResolution.ownerUserId) {
+    console.warn(
+      "[" + MODULE_ID + "] native summon kept under DM control: "
+        + ownerResolution.status + " (" + ownerResolution.reason + ")",
+      ownerResolution,
+    );
+  }
   NATIVE_SUMMON_INVOCATIONS.set(requestId, {
     requestId,
     midiSequenceId,
@@ -1071,7 +1190,8 @@ function prepareNativeSummonUse(activity, usageConfig = {}) {
     combatUuid: source.combat.uuid,
     sourceCombatantUuid: source.combatant.uuid,
     inheritedInitiative: source.initiative,
-    ownerUserId: nativeSummonUniqueActiveOwner(activity.actor),
+    ownerUserId: ownerResolution.ownerUserId,
+    ownerResolution,
     contract,
     sourceProvenance: sourceProvenance
       ? foundry.utils.deepClone(sourceProvenance)
