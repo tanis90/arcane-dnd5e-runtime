@@ -78,7 +78,7 @@ from a stale container or a spell-only projection. The reviewed record lives in
 `packages/dnd5e-runtime/src/source-baseline.json`:
 
 - Copied source SHA256:
-  `1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a`.
+  `80dc51ef110916676eed464ab6b216cfebb970fd7ce4e42ef08dcea093bbf9b5`.
 - Upstream commit:
   `f91719cf19cc8208e7568c6d31b1e18c3e43deab`.
 - Upstream source SHA256:

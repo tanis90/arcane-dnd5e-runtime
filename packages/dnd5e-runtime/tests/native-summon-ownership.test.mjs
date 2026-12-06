@@ -10,12 +10,21 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-async function hostWith({users = [], actor = null} = {}) {
+function roster(members, {authoritative = true, stale = false} = {}) {
+  return {members, authoritative, stale};
+}
+
+async function hostWith({users = [], roster: rosterSnapshot = undefined, currentMembers = undefined} = {}) {
   const host = await executeRawFull(source);
   host.game.users = users.map(user => ({...user}));
   host.game.user = {id: 'gm1', isGM: true, active: true};
   host.context.foundry.utils = {deepClone: clone, randomID: () => 'random'};
-  return {host, actor};
+  if (currentMembers !== undefined) {
+    host.context.__MT_PLAYERS__ = {currentMembers};
+  } else if (rosterSnapshot !== undefined) {
+    host.context.__MT_PLAYERS__ = {currentMembers: () => rosterSnapshot};
+  }
+  return host;
 }
 
 function player(id, active = true) {
@@ -101,9 +110,8 @@ function nativeSummonRecord(ownerUserId = null) {
 }
 
 test('an offline owner of a normal character still receives the summon', async () => {
-  const {host} = await hostWith({
-    users: [gm(), player('player1', false), player('player2', false)],
-  });
+  const members = [gm(), player('player1', false), player('player2', false)];
+  const host = await hostWith({users: members, roster: roster(members)});
   const resolved = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
   assert.equal(resolved.status, 'assigned');
   assert.equal(resolved.ownerUserId, 'player1');
@@ -111,23 +119,108 @@ test('an offline owner of a normal character still receives the summon', async (
   assert.deepEqual(clone(resolved.ownerUserIds), ['player1']);
 });
 
-test('a player who joins after boot resolves from the live campaign roster', async () => {
-  const {host} = await hostWith({users: [gm('gm1')]});
-  host.context.__MT_PLAYERS__ = {
-    members: () => [gm('gm1'), player('player1', false)],
-  };
+test('a player who joins after boot resolves from the fresh REST roster', async () => {
+  const host = await hostWith({
+    users: [gm('gm1')],
+    roster: roster([gm('gm1'), player('player1', false)]),
+  });
   const resolved = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
   assert.equal(resolved.status, 'assigned');
   assert.equal(resolved.ownerUserId, 'player1');
 });
 
-test('the live roster is authoritative over the boot snapshot and identity fallback', async () => {
-  const {host} = await hostWith({users: [gm('gm1'), player('boot-player')]});
+test('boot and identity user lists can never authorize without currentMembers', async () => {
+  const host = await hostWith({
+    users: [gm('gm1'), player('player1')],
+  });
+  host.context.__MT_BRIDGE_STATE__ = {
+    identity: {users: [gm('gm1'), player('player1')]},
+  };
+  const missing = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
+  assert.equal(missing.ownerUserId, null);
+  assert.equal(missing.status, 'campaign-members-unavailable');
+
+  host.context.__MT_PLAYERS__ = {
+    members: () => [gm('gm1'), player('player1')],
+  };
+  const legacyMembers = host.context.nativeSummonResolveOwner(
+    linkedActor({ownerId: 'player1'}),
+  );
+  assert.equal(legacyMembers.ownerUserId, null);
+  assert.equal(legacyMembers.status, 'campaign-members-unavailable');
+});
+
+test('a non-authoritative roster keeps DM control', async () => {
+  const host = await hostWith({
+    users: [gm('gm1'), player('player1')],
+    roster: roster([gm('gm1'), player('player1')], {authoritative: false}),
+  });
+  const resolved = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
+  assert.equal(resolved.ownerUserId, null);
+  assert.equal(resolved.status, 'campaign-members-unavailable');
+});
+
+test('a stale roster keeps DM control', async () => {
+  const host = await hostWith({
+    users: [gm('gm1'), player('player1')],
+    roster: roster([gm('gm1'), player('player1')], {stale: true}),
+  });
+  const resolved = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
+  assert.equal(resolved.ownerUserId, null);
+  assert.equal(resolved.status, 'campaign-members-unavailable');
+});
+
+test('a null, throwing or malformed roster keeps DM control', async () => {
+  const host = await hostWith({
+    users: [gm('gm1'), player('player1')],
+    currentMembers: () => null,
+  });
+  assert.equal(
+    host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'})).status,
+    'campaign-members-unavailable',
+  );
+
+  host.context.__MT_PLAYERS__.currentMembers = () => {
+    throw new Error('roster unavailable');
+  };
+  assert.equal(
+    host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'})).status,
+    'campaign-members-unavailable',
+  );
+
+  host.context.__MT_PLAYERS__.currentMembers = () => ({
+    members: 'player1',
+    authoritative: true,
+    stale: false,
+  });
+  assert.equal(
+    host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'})).status,
+    'campaign-members-unavailable',
+  );
+});
+
+test('a stale snapshot recovers only when a later call is fresh and authoritative', async () => {
+  const host = await hostWith({
+    users: [gm('gm1'), player('player1')],
+    roster: roster([gm('gm1'), player('player1')], {stale: true}),
+  });
+  assert.equal(
+    host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'})).status,
+    'campaign-members-unavailable',
+  );
+  host.context.__MT_PLAYERS__.currentMembers = () => roster([gm('gm1'), player('player1')]);
+  const fresh = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
+  assert.equal(fresh.status, 'assigned');
+  assert.equal(fresh.ownerUserId, 'player1');
+});
+
+test('the authoritative roster wins over the boot snapshot and identity fallback', async () => {
+  const host = await hostWith({
+    users: [gm('gm1'), player('boot-player')],
+    roster: roster([gm('gm1'), player('live-player')]),
+  });
   host.context.__MT_BRIDGE_STATE__ = {
     identity: {users: [gm('gm1'), player('identity-player')]},
-  };
-  host.context.__MT_PLAYERS__ = {
-    members: () => [gm('gm1'), player('live-player')],
   };
   assert.equal(
     host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'live-player'})).ownerUserId,
@@ -143,36 +236,9 @@ test('the live roster is authoritative over the boot snapshot and identity fallb
   );
 });
 
-test('identity users are used when the players store is absent or throws', async () => {
-  const {host} = await hostWith({users: [gm('gm1')]});
-  host.context.__MT_BRIDGE_STATE__ = {
-    identity: {users: [gm('gm1'), player('player1', false)]},
-  };
-  assert.equal(
-    host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'})).ownerUserId,
-    'player1',
-  );
-
-  host.context.__MT_PLAYERS__ = {
-    members: () => {
-      throw new Error('store unavailable');
-    },
-  };
-  assert.equal(
-    host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'})).ownerUserId,
-    'player1',
-  );
-});
-
-test('the boot user list remains the last fallback when no roster source exists', async () => {
-  const {host} = await hostWith({users: [gm('gm1'), player('player1', false)]});
-  const resolved = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
-  assert.equal(resolved.ownerUserId, 'player1');
-  assert.equal(resolved.status, 'assigned');
-});
-
 test('the current actor ownerId wins over a drifted ownership mirror', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1'), player('player2')]});
+  const members = [gm(), player('player1'), player('player2')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const resolved = host.context.nativeSummonResolveOwner(
     linkedActor({ownerId: 'player1', ownership: {default: 0, player2: 3}}),
   );
@@ -181,7 +247,8 @@ test('the current actor ownerId wins over a drifted ownership mirror', async () 
 });
 
 test('transferring the character changes the next summon owner without a boot snapshot', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1'), player('player2')]});
+  const members = [gm(), player('player1'), player('player2')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const actor = linkedActor({ownerId: 'player1'});
   assert.equal(host.context.nativeSummonResolveOwner(actor).ownerUserId, 'player1');
 
@@ -193,7 +260,8 @@ test('transferring the character changes the next summon owner without a boot sn
 });
 
 test('multiple current owners keep DM control instead of choosing the first', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1'), player('player2')]});
+  const members = [gm(), player('player1'), player('player2')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const resolved = host.context.nativeSummonResolveOwner(
     linkedActor({ownership: {default: 0, player1: 3, player2: 3}}),
   );
@@ -203,28 +271,28 @@ test('multiple current owners keep DM control instead of choosing the first', as
 });
 
 test('an owner outside the current campaign membership cannot receive the summon', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1')]});
+  const host = await hostWith({
+    users: [gm('gm1'), player('player1')],
+    roster: roster([gm('gm1'), player('player1')]),
+  });
   const resolved = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'kicked-player'}));
   assert.equal(resolved.ownerUserId, null);
   assert.equal(resolved.status, 'owner-not-campaign-member');
 });
 
 test('a GM-only caster stays under DM control', async () => {
-  const {host} = await hostWith({users: [gm('gm1'), player('player1')]});
+  const host = await hostWith({
+    users: [gm('gm1'), player('player1')],
+    roster: roster([gm('gm1'), player('player1')]),
+  });
   const resolved = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'gm1'}));
   assert.equal(resolved.ownerUserId, null);
   assert.equal(resolved.status, 'owner-is-gm');
 });
 
-test('a missing campaign roster is diagnosable and grants nothing', async () => {
-  const {host} = await hostWith({users: []});
-  const resolved = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
-  assert.equal(resolved.ownerUserId, null);
-  assert.equal(resolved.status, 'campaign-members-unavailable');
-});
-
 test('a synthetic summon resolves its owner from delta.ownership, not the base actor flag', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1'), player('player2')]});
+  const members = [gm(), player('player1'), player('player2')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const resolved = host.context.nativeSummonResolveOwner(syntheticActor({
     deltaOwnership: {default: 0, player1: 3},
     actorFlag: 'player2',
@@ -234,7 +302,8 @@ test('a synthetic summon resolves its owner from delta.ownership, not the base a
 });
 
 test('a shared synthetic summon keeps DM control for the next auto summon', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1'), player('player2')]});
+  const members = [gm(), player('player1'), player('player2')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const resolved = host.context.nativeSummonResolveOwner(syntheticActor({
     deltaOwnership: {default: 0, player1: 3, player2: 3},
   }));
@@ -244,7 +313,8 @@ test('a shared synthetic summon keeps DM control for the next auto summon', asyn
 });
 
 test('an old token owner flag is only a fallback when delta ownership is absent', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1')]});
+  const members = [gm(), player('player1')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const fallback = host.context.nativeSummonResolveOwner(syntheticActor({
     tokenFlag: 'player1',
   }));
@@ -261,7 +331,8 @@ test('an old token owner flag is only a fallback when delta ownership is absent'
 });
 
 test('control release removes the synthetic caster owner without touching the entity', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1')]});
+  const members = [gm(), player('player1')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const tokenActor = syntheticActor({deltaOwnership: {default: 0, player1: 3}});
   tokenActor.effects = [{
     id: 'control-effect',
@@ -318,16 +389,17 @@ test('control release removes the synthetic caster owner without touching the en
 });
 
 test('every token in a multi-token summon receives the same resolved owner', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1'), player('player2')]});
+  const members = [gm(), player('player1'), player('player2')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const owner = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'player1'}));
   assert.equal(owner.ownerUserId, 'player1');
   const record = nativeSummonRecord(owner.ownerUserId);
-  const members = [summonToken('ghoul-1'), summonToken('ghoul-2'), summonToken('ghoul-3')];
+  const tokens = [summonToken('ghoul-1'), summonToken('ghoul-2'), summonToken('ghoul-3')];
   await host.context.nativeSummonApplyOwnershipAndProvenance(
     record,
-    members.map(member => member.token),
+    tokens.map(member => member.token),
   );
-  for (const member of members) {
+  for (const member of tokens) {
     assert.equal(member.calls.actor.length, 1);
     assert.deepEqual(member.calls.actor[0].ownership, {default: 0, player1: 3});
     assert.equal(member.calls.token.length, 1);
@@ -335,7 +407,8 @@ test('every token in a multi-token summon receives the same resolved owner', asy
 });
 
 test('a summon without a legal owner writes only default ownership', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1')]});
+  const members = [gm(), player('player1')];
+  const host = await hostWith({users: members, roster: roster(members)});
   const owner = host.context.nativeSummonResolveOwner(linkedActor({ownerId: 'kicked-player'}));
   assert.equal(owner.ownerUserId, null);
   const record = nativeSummonRecord(owner.ownerUserId);
@@ -345,7 +418,8 @@ test('a summon without a legal owner writes only default ownership', async () =>
 });
 
 test('native summon use still rejects a non-GM browser session before resolution', async () => {
-  const {host} = await hostWith({users: [gm(), player('player1')]});
+  const members = [gm(), player('player1')];
+  const host = await hostWith({users: members, roster: roster(members)});
   host.game.user = {id: 'player1', isGM: false, active: true};
   const activity = {
     id: 'activity-1',

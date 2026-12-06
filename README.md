@@ -7,7 +7,7 @@ spell-only projection and it does not ship a second rules implementation.
 
 Repository: <https://github.com/tanis90/arcane-dnd5e-runtime>
 
-Current releases: runtime `@arcanedesk/dnd5e-runtime@0.1.1` (schema `1`, Node
+Current releases: runtime `@arcanedesk/dnd5e-runtime@0.1.5` (schema `1`, Node
 `>=22.12`), contracts `0.1.0`, compiler `0.9.0` (Node `>=24 <25`). The
 compiler's higher Node floor is declared only on that package; the browser/runtime
 floor is not silently raised.
@@ -194,7 +194,7 @@ here; callers pass their own acceptance source.
 - Upstream public source: `tanis90/arcanedesk-fvtt-mods`
   at `f91719cf19cc8208e7568c6d31b1e18c3e43deab`.
 - Runtime source baseline: SHA256
-  `1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a`.
+  `80dc51ef110916676eed464ab6b216cfebb970fd7ce4e42ef08dcea093bbf9b5`.
 - The upstream runtime file at that commit has SHA256
   `83e5edbe453ea0e8e61e9a95852c2fc8a4ff746c996f93bec7c51f56d509c54d`.
 - The complete source retains the `longRestCleanup` reversible-hit-point

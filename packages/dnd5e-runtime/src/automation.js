@@ -899,35 +899,37 @@ function nativeSummonSourceCombatant(sourceToken) {
   return { combat, combatant: matches[0], initiative: Number(matches[0].initiative) };
 }
 
-// Campaign membership is the live roster, not presence and not the boot-time
-// game.users snapshot: the players store merges the REST membership cache, then
-// the host identity roster, then the Foundry user list. The owner resolution
-// only reads the result, so an offline or post-boot player is still current.
-function nativeSummonCampaignMembers() {
-  const members = new Map();
-  const push = list => {
-    for (const user of Array.isArray(list) ? list : []) {
-      const id = String(user?.id ?? "").trim();
-      if (!id || members.has(id)) continue;
-      members.set(id, {id, isGM: user?.isGM === true});
-    }
-  };
-  let storeList = null;
+// Auto-granting must use the host's REST-authoritative campaign roster. The
+// optional __MT_PLAYERS__.currentMembers() seam returns null until one
+// /api/campaigns/{id} refresh has succeeded and marks a failed refresh as
+// stale. No boot snapshot, presence flag or permission shim can stand in for
+// that authority, so every missing/stale/error case keeps DM control.
+function nativeSummonCurrentCampaignMembers() {
+  let snapshot = null;
   try {
-    storeList = globalThis.__MT_PLAYERS__?.members?.();
+    snapshot = globalThis.__MT_PLAYERS__?.currentMembers?.();
   } catch (_error) {
-    storeList = null;
+    return {reason: "the current campaign roster lookup failed"};
   }
-  if (Array.isArray(storeList) && storeList.length) push(storeList);
-  if (!members.size) push(globalThis.__MT_BRIDGE_STATE__?.identity?.users);
-  if (!members.size) {
-    try {
-      push([...(game.users ?? [])]);
-    } catch (_error) {
-      // Do not guess a non-iterable collection shape.
-    }
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+    return {reason: "the current campaign roster is unavailable"};
   }
-  return members;
+  if (snapshot.authoritative !== true) {
+    return {reason: "the current campaign roster is not REST-authoritative"};
+  }
+  if (snapshot.stale === true) {
+    return {reason: "the current campaign roster is stale"};
+  }
+  if (!Array.isArray(snapshot.members)) {
+    return {reason: "the current campaign roster has no member list"};
+  }
+  const members = new Map();
+  for (const user of snapshot.members) {
+    const id = String(user?.id ?? "").trim();
+    if (!id || members.has(id)) continue;
+    members.set(id, {id, isGM: user?.isGM === true});
+  }
+  return {members};
 }
 
 function nativeSummonOwnershipOwners(document) {
@@ -986,9 +988,20 @@ function nativeSummonActorOwnerSource(actor) {
 }
 
 function nativeSummonResolveOwner(actor) {
-  const members = nativeSummonCampaignMembers();
   const source = nativeSummonActorOwnerSource(actor);
   const ownerIds = [...new Set(source.ownerIds)];
+  const roster = nativeSummonCurrentCampaignMembers();
+  if (!roster.members) {
+    return {
+      ownerUserId: null,
+      ownerUserIds: [],
+      status: "campaign-members-unavailable",
+      reason: roster.reason,
+      source: source.source,
+      ownerIds,
+    };
+  }
+  const members = roster.members;
   const legal = ownerIds.filter(id => members.has(id) && members.get(id).isGM !== true);
   const gmOnly = ownerIds.filter(id => members.get(id)?.isGM === true);
   let status;
@@ -1005,9 +1018,6 @@ function nativeSummonResolveOwner(actor) {
   } else if (gmOnly.length === ownerIds.length) {
     status = "owner-is-gm";
     reason = "the casting Actor is owned only by a GM";
-  } else if (members.size === 0) {
-    status = "campaign-members-unavailable";
-    reason = "the current campaign roster is unavailable";
   } else {
     status = "owner-not-campaign-member";
     reason = "the casting Actor owner is not a current non-GM campaign member";

@@ -13,7 +13,7 @@ The canonical machine-readable baseline is
 - 49 unique hook names
 - 163 API keys
 - source SHA256:
-  `1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a`
+  `80dc51ef110916676eed464ab6b216cfebb970fd7ce4e42ef08dcea093bbf9b5`
 
 The 55-registration baseline is the persistent post-ready set. The browser
 runtime also registers one one-shot `setup` callback that adds the Bardic
@@ -45,7 +45,7 @@ compares both complete sorted lists. No projection is applied.
 
 `packages/dnd5e-runtime/dist/manifest.json` exposes:
 
-- `name` and `version`: package identity (`0.1.1` for this build)
+- `name` and `version`: package identity (`0.1.5` for this build)
 - `schemaVersion`: `1`
 - `runtimeKind`: `full`
 - `factoryName`: `initializeDnd5eRuntime`

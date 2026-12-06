@@ -1,6 +1,6 @@
 {
   "name": "@arcanedesk/dnd5e-runtime",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "schemaVersion": 1,
   "runtimeKind": "full",
   "factoryName": "initializeDnd5eRuntime",
@@ -19,21 +19,21 @@
   "moduleId": "arcane-dnd5e-2014-automation",
   "source": {
     "path": "src/automation.js",
-    "bytes": 793276,
-    "sha256": "1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a"
+    "bytes": 798144,
+    "sha256": "80dc51ef110916676eed464ab6b216cfebb970fd7ce4e42ef08dcea093bbf9b5"
   },
-  "sourceHash": "1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a",
+  "sourceHash": "80dc51ef110916676eed464ab6b216cfebb970fd7ce4e42ef08dcea093bbf9b5",
   "artifact": {
     "path": "dist/dnd5e-runtime.mjs",
-    "bytes": 797088,
-    "sha256": "6d7c34143dbd98bfa551cb08a6cc62b70de0a68ba651528a87287b2bb1068e72"
+    "bytes": 801956,
+    "sha256": "e75ed070d77219abbc47926644772ab06c638f251715bd19432b7f56ae26670f"
   },
-  "buildHash": "6d7c34143dbd98bfa551cb08a6cc62b70de0a68ba651528a87287b2bb1068e72",
+  "buildHash": "e75ed070d77219abbc47926644772ab06c638f251715bd19432b7f56ae26670f",
   "contentPolicy": "runtime-only",
   "contentPolicySummary": "Complete DND5E 2014 runtime mechanics only; no spell descriptions, compendium documents, images, translations or world state.",
   "baseline": {
     "path": "src/source-baseline.json",
-    "sha256": "7a7661b8e493ed485b1e3f5955b64d6ce661ff325919f5dde939b1f29df3b600",
+    "sha256": "09f99f3781e9775e3c9603e110ced9803a6e2c4d23f266f9ff58167056211fc4",
     "refreshPolicy": "manual-only"
   },
   "provenance": {
@@ -41,7 +41,7 @@
     "upstreamCommit": "f91719cf19cc8208e7568c6d31b1e18c3e43deab",
     "upstreamSourceSha256": "83e5edbe453ea0e8e61e9a95852c2fc8a4ff746c996f93bec7c51f56d509c54d",
     "testedRuntimeOrigin": "Current tested complete VTT runtime copy",
-    "testedRuntimeSha256": "1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a",
+    "testedRuntimeSha256": "80dc51ef110916676eed464ab6b216cfebb970fd7ce4e42ef08dcea093bbf9b5",
     "reviewedDifferences": [
       "longRestCleanup compatibility shim",
       "Bardic Inspiration visibility status",
@@ -49,7 +49,8 @@
       "First-party HP pool ownership handshake",
       "First-party independent-projectile ownership handshake",
       "Compiler zone pulse macro isolation",
-      "Compiler zone template deletion keeps concentration"
+      "Compiler zone template deletion keeps concentration",
+      "Deterministic native summon ownership"
     ]
   },
   "generatedBy": "scripts/build.mjs"

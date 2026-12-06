@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sha256": "1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a",
+  "sha256": "80dc51ef110916676eed464ab6b216cfebb970fd7ce4e42ef08dcea093bbf9b5",
   "source": {
     "path": "src/automation.js",
     "origin": "Current tested complete VTT runtime copy"
@@ -12,7 +12,7 @@
   },
   "review": {
     "status": "manually-reviewed",
-    "reviewedOn": "2026-11-19",
+    "reviewedOn": "2026-12-06",
     "refreshPolicy": "manual-only",
     "note": "Never refresh this hash automatically in CI. This is the complete runtime baseline; it is wrapped as a full initializer without hook or API projection."
   },
@@ -44,6 +44,10 @@
     {
       "name": "Compiler zone template deletion keeps concentration",
       "summary": "preDeleteMeasuredTemplate sets options.noConcentrationCheck = true only when isCompilerPersistentAuraTemplate(templateDocument) is true, i.e. an ActiveAuras aura entry with persistentTemplate and compiler artifact ids. Midi's checkDeleteTemplate deletes the dependent source effect, and therefore concentration, when the last dependent template is deleted; compiler persistent zones are owned by the existing deleteMeasuredTemplate membership cleanup and TimesUp expiry instead. Non-compiler templates keep Midi's native behaviour, and cleanupCompilerZoneMembershipOnTemplateDelete is unchanged."
+    },
+    {
+      "name": "Deterministic native summon ownership",
+      "summary": "prepareNativeSummonUse resolves the casting Actor owner from the current flags.mtcompat.ownerId (or delta.ownership for synthetic Actors) and intersects it only with the host __MT_PLAYERS__.currentMembers() roster when that snapshot is authoritative (REST-backed) and not stale. Missing, null, stale, non-authoritative or throwing rosters fail closed to campaign-members-unavailable and keep DM control; identity.users, game.users, active flags and testUserPermission are never used as authorization. Exactly one legal non-GM owner is auto-granted; multiple, missing, GM-only or non-member owners keep DM control with a diagnostic status."
     }
   ]
 }
