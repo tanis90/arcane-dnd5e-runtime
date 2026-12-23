@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceSha256": "1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a",
-  "hookCount": 55,
+  "sourceSha256": "07f29ab598c106700df255cc377798e6aa29bc48ca3a23a2a6aab7b791df00c8",
+  "hookCount": 56,
   "hookNames": [
     "canvasReady",
     "combatEnd",
@@ -32,6 +32,7 @@
     "getSceneControlButtons",
     "midi-qol.AttackRollComplete",
     "midi-qol.DamageRollComplete",
+    "midi-qol.RollComplete",
     "midi-qol.RollComplete",
     "midi-qol.RollComplete",
     "midi-qol.RollComplete",

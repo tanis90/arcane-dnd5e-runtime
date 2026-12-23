@@ -78,7 +78,7 @@ from a stale container or a spell-only projection. The reviewed record lives in
 `packages/dnd5e-runtime/src/source-baseline.json`:
 
 - Copied source SHA256:
-  `1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a`.
+  `07f29ab598c106700df255cc377798e6aa29bc48ca3a23a2a6aab7b791df00c8`.
 - Upstream commit:
   `f91719cf19cc8208e7568c6d31b1e18c3e43deab`.
 - Upstream source SHA256:
@@ -132,8 +132,18 @@ The complete source retains these tested differences:
    so template deletion keeps concentration. Non-compiler templates keep Midi's
    native behaviour and `cleanupCompilerZoneMembershipOnTemplateDelete` is
    unchanged.
+8. `applyBardicInspirationFromUse` also runs from a `midi-qol.RollComplete`
+   hook because real dnd5e 5.3.3 / midi-qol v13 item and activity uses never
+   call `MidiQOL.completeItemUse`. The hook reads `workflow.item ??
+   workflow.activity.item`, skips aborted workflows, non-legacy rules
+   versions and non-single non-self targets, and grants with
+   `{consume: false}` because the activity already spent its use. A
+   module-level `WeakSet` marks the workflow before awaiting, so the
+   `completeItemUse` post-use chain and the `RollComplete` hook together
+   grant at most one effect per workflow. `grantBardicInspiration` itself is
+   unchanged.
 
-The full runtime test baseline contains 55 hook registrations (49 unique names)
+The full runtime test baseline contains 56 hook registrations (49 unique names)
 and 163 API keys. It is stored in
 `packages/dnd5e-runtime/tests/fixtures/full-runtime-baseline.json`; the VM test
 executes both the raw current runtime and the generated initializer and compares

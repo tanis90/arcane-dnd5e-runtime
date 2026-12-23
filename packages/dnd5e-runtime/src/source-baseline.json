@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sha256": "1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a",
+  "sha256": "07f29ab598c106700df255cc377798e6aa29bc48ca3a23a2a6aab7b791df00c8",
   "source": {
     "path": "src/automation.js",
     "origin": "Current tested complete VTT runtime copy"
@@ -44,6 +44,10 @@
     {
       "name": "Compiler zone template deletion keeps concentration",
       "summary": "preDeleteMeasuredTemplate sets options.noConcentrationCheck = true only when isCompilerPersistentAuraTemplate(templateDocument) is true, i.e. an ActiveAuras aura entry with persistentTemplate and compiler artifact ids. Midi's checkDeleteTemplate deletes the dependent source effect, and therefore concentration, when the last dependent template is deleted; compiler persistent zones are owned by the existing deleteMeasuredTemplate membership cleanup and TimesUp expiry instead. Non-compiler templates keep Midi's native behaviour, and cleanupCompilerZoneMembershipOnTemplateDelete is unchanged."
+    },
+    {
+      "name": "Bardic Inspiration RollComplete grant",
+      "summary": "applyBardicInspirationFromUse now also runs from a midi-qol.RollComplete hook because real dnd5e 5.3.3 / midi-qol v13 uses never call MidiQOL.completeItemUse. The hook reads workflow.item ?? workflow.activity.item, skips aborted workflows, non-legacy rules versions, and non-single non-self targets, grants with consume:false, and a module-level WeakSet deduplicates the RollComplete and completeItemUse post-use paths so one workflow grants at most one effect. grantBardicInspiration itself is unchanged."
     }
   ]
 }
