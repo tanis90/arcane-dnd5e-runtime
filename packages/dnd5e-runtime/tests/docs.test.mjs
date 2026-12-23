@@ -29,14 +29,14 @@ test('documentation covers the SDK boundary and staged host migration', async ()
   ));
   const required = {
     readme: ['runtime-only', 'createDnd5eRuntime', 'evaluateInitializer', 'not a claim',
-      '1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a'],
+      '07f29ab598c106700df255cc377798e6aa29bc48ca3a23a2a6aab7b791df00c8'],
     migration: ['longRestCleanup', 'Dread Ambusher', 'Bardic Inspiration', 'rollback', 'source-baseline.json',
       '@arcanedesk/dnd5e-runtime'],
     evolution: ['Stage A', 'Stage B', 'Stage C', 'Stage D', 'enforced profile', 'longRestCleanup',
       'Rollback', 'Generated artifacts', 'FVTT', 'R3'],
     dsl: ['@arcanedesk/spell-compiler/dsl', '@arcanedesk/dnd5e-runtime', 'defineSpell',
       'graphFragment', 'rule', 'operation', 'artifact', 'omissions', 'profileId'],
-    baseline: ['55 hook registrations', '163 API keys', 'initializeDnd5eRuntime',
+    baseline: ['56 hook registrations', '163 API keys', 'initializeDnd5eRuntime',
       'runtime-only', 'sameModuleReplacement'],
     packageReadme: ['runtime-only', 'createDnd5eRuntime', 'evaluateInitializer', 'vm'],
   };

@@ -65,6 +65,7 @@ const COUNTERCHARM_IDENTIFIER = "countercharm";
 const BARDIC_INSPIRATION_FLAG = "bardicInspiration";
 const BARDIC_INSPIRATION_STATUS_ID = "arcane-bardic-inspiration";
 const BARDIC_INSPIRATION_STATUS_ICON = "modules/arcane-dnd5e-2014-automation/assets/game-icons/delapouite/drum.svg";
+const BARDIC_GRANTED_WORKFLOWS = new WeakSet();
 const COUNTERCHARM_FLAG = "countercharm";
 const BG3_SHORT_RESTS_USED_FLAG = "bg3ShortRestsUsed";
 const TWILIGHT_SANCTUARY_IDENTIFIER = "channel-divinity-twilight-sanctuary";
@@ -15624,14 +15625,42 @@ async function grantBardicInspiration(sourceIdentifier, targetIdentifier, config
   };
 }
 
+function bardicInspirationRulesetIsLegacy() {
+  let rulesVersion;
+  try {
+    rulesVersion = game?.settings?.get?.("dnd5e", "rulesVersion");
+  } catch (_error) {
+    return true;
+  }
+  if (typeof rulesVersion !== "string") return true;
+  const normalized = rulesVersion.trim();
+  return normalized === "" || normalized === "legacy";
+}
+
 async function applyBardicInspirationFromUse(item, usageConfig, workflow) {
   if (item?.system?.identifier !== BARDIC_INSPIRATION_IDENTIFIER) return true;
+  if (workflow?.aborted === true) return true;
+  if (!bardicInspirationRulesetIsLegacy()) return true;
+  const workflowKey = workflow && typeof workflow === "object" ? workflow : null;
+  if (workflowKey && BARDIC_GRANTED_WORKFLOWS.has(workflowKey)) return true;
   const sourceActor = workflow?.actor ?? item.actor;
   const targets = targetsFromUseConfig(workflow, usageConfig);
   if (!sourceActor || targets.length !== 1 || !targets[0]?.actor) return true;
   if (targets[0].actor.id === sourceActor.id) return true;
-  await grantBardicInspiration(sourceActor.id, targets[0].actor.id, { consume: false });
+  if (workflowKey) BARDIC_GRANTED_WORKFLOWS.add(workflowKey);
+  try {
+    await grantBardicInspiration(sourceActor.id, targets[0].actor.id, { consume: false });
+  } catch (error) {
+    if (workflowKey) BARDIC_GRANTED_WORKFLOWS.delete(workflowKey);
+    throw error;
+  }
   return true;
+}
+
+async function applyBardicInspirationFromRollComplete(workflow) {
+  if (workflow?.aborted === true) return true;
+  const item = workflow?.item ?? workflow?.activity?.item;
+  return applyBardicInspirationFromUse(item, null, workflow);
 }
 
 async function declareBardicInspirationUse(targetIdentifier, rollType = "attack") {
@@ -22027,6 +22056,19 @@ Hooks.on("midi-qol.RollComplete", async workflow => {
   } catch (error) {
     console.warn(
       "[" + MODULE_ID + "] Compiler transient workflow cleanup failed",
+      error,
+    );
+    return true;
+  }
+});
+
+Hooks.on("midi-qol.RollComplete", async workflow => {
+  try {
+    await applyBardicInspirationFromRollComplete(workflow);
+    return true;
+  } catch (error) {
+    console.warn(
+      `[${MODULE_ID}] Bardic Inspiration RollComplete automation failed`,
       error,
     );
     return true;

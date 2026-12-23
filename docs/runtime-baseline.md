@@ -9,16 +9,16 @@ and spell hooks/API entries.
 The canonical machine-readable baseline is
 `packages/dnd5e-runtime/tests/fixtures/full-runtime-baseline.json`:
 
-- 55 hook registrations
+- 56 hook registrations
 - 49 unique hook names
 - 163 API keys
 - source SHA256:
-  `1459e6507fc9dc2400d324c8303f488a2908b832d916e1dea260e1c06145a71a`
+  `07f29ab598c106700df255cc377798e6aa29bc48ca3a23a2a6aab7b791df00c8`
 
-The 55-registration baseline is the persistent post-ready set. The browser
+The 56-registration baseline is the persistent post-ready set. The browser
 runtime also registers one one-shot `setup` callback that adds the Bardic
-Inspiration status; it is consumed before the snapshot and is not counted as a
-56th persistent hook.
+Inspiration status; it is consumed before the snapshot and is not counted in
+the persistent baseline.
 
 ## Reviewed source differences
 
@@ -35,8 +35,9 @@ spell uses keep their OnUse macros. `preDeleteMeasuredTemplate` sets
 `options.noConcentrationCheck = true` only for compiler persistent zone
 templates, so deleting one keeps the caster's concentration (the runtime's
 membership cleanup and TimesUp own that lifecycle) while non-compiler templates
-keep Midi's native deletion behaviour. The added hook is why the persistent
-baseline is 55 registrations and 49 unique names.
+keep Midi's native deletion behaviour. The added hooks
+(`preDeleteMeasuredTemplate` and the Bardic Inspiration `midi-qol.RollComplete`
+grant) are why the persistent baseline is 56 registrations and 49 unique names.
 
 The VM test executes the raw current runtime and the generated initializer and
 compares both complete sorted lists. No projection is applied.
